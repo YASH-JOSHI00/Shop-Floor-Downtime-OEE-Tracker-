@@ -111,17 +111,9 @@ def get_custom_fields():
 				"description": "Seconds per unit at rated speed; used for OEE Performance",
 			},
 			{
-				"fieldname": "default_shift",
-				"label": "Default Shift",
-				"fieldtype": "Link",
-				"options": "Shift Definition",
-				"insert_after": "ideal_cycle_time_sec",
-				"description": "Leave empty if this machine runs every enabled shift",
-			},
-			{
 				"fieldname": "oee_column_break",
 				"fieldtype": "Column Break",
-				"insert_after": "default_shift",
+				"insert_after": "ideal_cycle_time_sec",
 			},
 			{
 				"fieldname": "current_status",

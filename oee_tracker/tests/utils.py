@@ -18,6 +18,10 @@ def make_shift(name, start, end, breaks=()):
 
 
 def make_workstation(name, shift=None, ideal_cycle_time_sec=0):
+	"""`shift`: the only Shift Definition left enabled, since every workstation runs every enabled shift."""
+	if shift:
+		frappe.db.set_value("Shift Definition", {"name": ("!=", shift)}, "disabled", 1)
+		frappe.db.set_value("Shift Definition", shift, "disabled", 0)
 	if frappe.db.exists("Workstation", name):
 		frappe.db.delete("Downtime Entry", {"workstation": name})
 		frappe.db.delete("OEE Log", {"workstation": name})
@@ -26,7 +30,6 @@ def make_workstation(name, shift=None, ideal_cycle_time_sec=0):
 		{
 			"doctype": "Workstation",
 			"workstation_name": name,
-			"default_shift": shift,
 			"ideal_cycle_time_sec": ideal_cycle_time_sec,
 		}
 	).insert()

@@ -94,10 +94,6 @@
 	font-size: 0.95rem;
 	opacity: 0.95;
 }
-.shopfloor-empty {
-	padding: var(--padding-xl);
-	text-align: center;
-}
 .shopfloor-reasons .reason-group {
 	margin-bottom: var(--margin-md);
 }

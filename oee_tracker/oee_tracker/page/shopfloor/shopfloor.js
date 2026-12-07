@@ -13,7 +13,7 @@ frappe.pages["shopfloor"].on_page_show = function (wrapper) {
 	wrapper.shopfloor && wrapper.shopfloor.refresh();
 };
 
-const STORAGE_KEY = "oee_tracker_shopfloor_plant_floor";
+const WORKSTATION_KEY = "oee_tracker_shopfloor_workstation";
 const REFRESH_MS = 30 * 1000;
 
 class ShopFloor {
@@ -35,16 +35,43 @@ class ShopFloor {
 		</div>`).appendTo(page.main);
 		this.$grid = this.$body.find(".shopfloor-grid");
 
-		this.plant_floor_field = page.add_field({
+		this.status_field = page.add_field({
+			fieldtype: "Select",
+			fieldname: "status",
+			label: __("Status"),
+			// Blank first, like ERPNext's standard Select filters: blank shows every state
+			options: [
+				{ value: "", label: "" },
+				{ value: "Running", label: __("Running") },
+				{ value: "Stopped", label: __("Stopped") },
+				{ value: "Paused", label: __("Paused") },
+				{ value: "Not Started", label: __("Not Started") },
+				{ value: "To Submit", label: __("Done, to submit") },
+			],
+			change: () => this.render(),
+		});
+		this.workstation_field = page.add_field({
 			fieldtype: "Link",
-			fieldname: "plant_floor",
-			label: __("Plant Floor"),
-			options: "Plant Floor",
-			default: this.get_saved_plant_floor(),
+			fieldname: "workstation",
+			label: __("Workstation"),
+			options: "Workstation",
+			default: this.get_saved(WORKSTATION_KEY),
+			get_query: () => ({ filters: { disabled: 0 } }),
 			change: () => {
-				this.save_plant_floor(this.plant_floor_field.get_value());
+				this.save(WORKSTATION_KEY, this.workstation_field.get_value());
 				this.refresh();
 			},
+		});
+		this.job_card_field = page.add_field({
+			fieldtype: "Link",
+			fieldname: "job_card",
+			label: __("Job Card"),
+			options: "Job Card",
+			get_query: () => {
+				const workstation = this.workstation_field.get_value();
+				return { filters: workstation ? { docstatus: 0, workstation } : { docstatus: 0 } };
+			},
+			change: () => this.refresh(),
 		});
 		page.set_primary_action(__("Refresh"), () => this.refresh(), "refresh");
 		page.add_menu_item(__("Job Cards"), () => frappe.set_route("List", "Job Card"));
@@ -72,17 +99,17 @@ class ShopFloor {
 		this.refresh();
 	}
 
-	get_saved_plant_floor() {
+	get_saved(key) {
 		try {
-			return localStorage.getItem(STORAGE_KEY) || "";
+			return localStorage.getItem(key) || "";
 		} catch (e) {
 			return "";
 		}
 	}
 
-	save_plant_floor(value) {
+	save(key, value) {
 		try {
-			localStorage.setItem(STORAGE_KEY, value || "");
+			localStorage.setItem(key, value || "");
 		} catch (e) {
 			// storage blocked: the filter just won't be remembered
 		}
@@ -95,21 +122,37 @@ class ShopFloor {
 
 	async refresh() {
 		const job_cards = await frappe.xcall("oee_tracker.api.get_job_card_status", {
-			plant_floor: this.plant_floor_field.get_value() || null,
+			workstation: this.workstation_field.get_value() || null,
+			job_card: this.job_card_field.get_value() || null,
 		});
 		this.job_cards = job_cards || [];
 		this.render();
 	}
 
 	render() {
-		if (!this.job_cards.length) {
-			this.$grid.html(
-				`<div class="text-muted shopfloor-empty">${__(
-					"No open Job Cards. Check the Plant Floor filter or your Workstation permissions."
-				)}</div>`
-			);
+		const status = this.status_field.get_value();
+		const job_cards = status ? this.job_cards.filter((jc) => jc.state === status) : this.job_cards;
+		if (!job_cards.length) {
+			this.$grid.empty();
+			// Pop up once per filter combination, not on every 30-second auto refresh
+			const filters_key = [
+				status,
+				this.workstation_field.get_value(),
+				this.job_card_field.get_value(),
+			].join("|");
+			if (this.empty_filters_key !== filters_key) {
+				this.empty_filters_key = filters_key;
+				frappe.msgprint({
+					title: __("No Job Cards"),
+					message: __(
+						"No Job Cards match. Check the Status, Workstation and Job Card filters, or your Workstation permissions."
+					),
+					indicator: "orange",
+				});
+			}
 			return;
 		}
+		this.empty_filters_key = null;
 		const esc = frappe.utils.escape_html;
 		const css = {
 			Running: "running",
@@ -119,7 +162,7 @@ class ShopFloor {
 			"To Submit": "to-submit",
 		};
 		this.$grid.html(
-			this.job_cards
+			job_cards
 				.map((jc) => {
 					const stopped = jc.state === "Stopped";
 					const qty = `${format_number(jc.total_completed_qty || 0, null, 0)} / ${format_number(

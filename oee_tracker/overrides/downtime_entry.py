@@ -111,11 +111,48 @@ def set_shift(doc):
 
 
 def set_operator(doc):
+	"""The operator is whoever is assigned to the Job Card, not the user who pressed Stop."""
 	if doc.operator:
 		return
-	doc.operator = frappe.db.get_value(
+	doc.operator = (doc.job_card and get_job_card_operator(doc.job_card)) or frappe.db.get_value(
 		"Employee", {"user_id": frappe.session.user, "status": "Active"}, "name"
 	)
+
+
+def get_job_card_operator(job_card: str) -> str | None:
+	"""Employee from the Job Card's "Assign Job to Employee" table.
+
+	With several assigned, prefer the one on the currently open time log (the one actually working).
+	"""
+	assigned = frappe.get_all(
+		"Job Card Time Log",
+		filters={
+			"parenttype": "Job Card",
+			"parent": job_card,
+			"parentfield": "employee",
+			"employee": ("is", "set"),
+		},
+		pluck="employee",
+		order_by="idx asc",
+	)
+	if len(assigned) > 1:
+		working = frappe.get_all(
+			"Job Card Time Log",
+			filters={
+				"parenttype": "Job Card",
+				"parent": job_card,
+				"parentfield": "time_logs",
+				"employee": ("in", assigned),
+				"from_time": ("is", "set"),
+				"to_time": ("is", "not set"),
+			},
+			pluck="employee",
+			order_by="from_time desc",
+			limit=1,
+		)
+		if working:
+			return working[0]
+	return assigned[0] if assigned else None
 
 
 def split_at_shift_boundary(doc):

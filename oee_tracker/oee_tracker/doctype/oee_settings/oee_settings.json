@@ -23,7 +23,7 @@
  ],
  "fields": [
   {
-   "description": "Used when a Workstation has no Default Shift and a stop falls outside every shift",
+   "description": "Used when no Shift Definition is enabled",
    "fieldname": "default_shift",
    "fieldtype": "Link",
    "label": "Default Shift",

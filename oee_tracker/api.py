@@ -62,7 +62,9 @@ JOB_CARD_STATE_ORDER = {"Stopped": 0, "Running": 1, "Paused": 2, "Not Started": 
 
 
 @frappe.whitelist()
-def get_job_card_status(plant_floor: str | None = None) -> list[dict]:
+def get_job_card_status(
+	plant_floor: str | None = None, workstation: str | None = None, job_card: str | None = None
+) -> list[dict]:
 	"""One row per draft Job Card on the workstations this user can see.
 
 	State comes from the Job Card itself, not from the Workstation:
@@ -77,6 +79,8 @@ def get_job_card_status(plant_floor: str | None = None) -> list[dict]:
 	ws_filters = {"disabled": 0}
 	if plant_floor:
 		ws_filters["plant_floor"] = plant_floor
+	if workstation:
+		ws_filters["name"] = workstation
 
 	# get_list respects User Permissions, so operators only see their assigned machines
 	workstations = {
@@ -92,9 +96,12 @@ def get_job_card_status(plant_floor: str | None = None) -> list[dict]:
 		return []
 
 	# Operators only have "select" on Job Card, so read them here once workstation access is checked
+	jc_filters = {"docstatus": 0, "workstation": ("in", list(workstations))}
+	if job_card:
+		jc_filters["name"] = job_card
 	job_cards = frappe.get_all(
 		"Job Card",
-		filters={"docstatus": 0, "workstation": ("in", list(workstations))},
+		filters=jc_filters,
 		fields=[
 			"name",
 			"operation",

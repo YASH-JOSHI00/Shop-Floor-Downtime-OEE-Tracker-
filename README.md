@@ -9,7 +9,7 @@ It extends the standard **Downtime Entry** through custom fields, property sette
 | Area | Details |
 | --- | --- |
 | DocTypes | Downtime Reason, Shift Definition (+ Shift Break), OEE Log, OEE Settings (+ OEE Alert Role) |
-| Custom fields | Downtime Entry: `downtime_reason`, `category`, `is_planned`, `status` (Open/Closed), `shift`, `job_card`, `work_order`. Workstation: `ideal_cycle_time_sec`, `default_shift`, `current_status`. Job Card: `downtime_minutes` |
+| Custom fields | Downtime Entry: `downtime_reason`, `category`, `is_planned`, `status` (Open/Closed), `shift`, `job_card`, `work_order`. Workstation: `ideal_cycle_time_sec`, `current_status`. Job Card: `downtime_minutes` |
 | Operator screen | `/app/shopfloor`: a tile per machine. Tap green to log a stop, tap red to resume. Updates live and also polls every 30 s |
 | Reports | Downtime Pareto, Downtime Register, OEE Summary, MTTR and MTBF, Shift Comparison |
 | Workspace | **OEE Tracker**: number cards, OEE trend, top reasons, OEE by workstation |

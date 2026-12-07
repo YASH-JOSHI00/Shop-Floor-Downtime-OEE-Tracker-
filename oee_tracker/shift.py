@@ -76,10 +76,7 @@ def get_shift_window(shift: str, shift_date) -> ShiftWindow:
 
 
 def get_workstation_shifts(workstation: str) -> list[str]:
-	"""Shifts a workstation runs: its Default Shift if set, otherwise every enabled shift."""
-	default_shift = frappe.get_cached_value("Workstation", workstation, "default_shift")
-	if default_shift:
-		return [default_shift]
+	"""Shifts a workstation runs: every enabled shift, or OEE Settings' Default Shift if none is."""
 	shifts = frappe.get_all(
 		"Shift Definition", filters={"disabled": 0}, pluck="name", order_by="start_time asc"
 	)
