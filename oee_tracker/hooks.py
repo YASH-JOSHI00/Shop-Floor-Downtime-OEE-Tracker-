@@ -54,13 +54,9 @@ doc_events = {
 scheduler_events = {
 	"hourly": [
 		"oee_tracker.alerts.check_long_stops",
+		# OEE Logs for every shift that has ended; yesterday's summary once all its shifts are over
+		"oee_tracker.oee.build_finished_shifts",
 	],
-	"cron": {
-		# Runs after the night shift ends: builds yesterday's OEE Logs and mails the summary
-		"0 7 * * *": [
-			"oee_tracker.oee.build_previous_day",
-		],
-	},
 }
 
 # Roles shipped by the app. "Maintenance User" already comes with ERPNext and is reused.

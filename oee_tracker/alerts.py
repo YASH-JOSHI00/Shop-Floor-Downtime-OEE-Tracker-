@@ -188,3 +188,15 @@ def send_daily_summary(posting_date):
 		args=context,
 		header=[_("Daily OEE Summary"), "blue"],
 	)
+
+
+def send_daily_summary_once(posting_date):
+	"""Send the summary for `posting_date` unless it was already sent (OEE Settings → Last Summary Date)."""
+	posting_date = getdate(posting_date)
+	# Not get_single_value: it returns 0001-01-01 for an empty Date
+	last_sent = frappe.get_single("OEE Settings").last_summary_date
+	if last_sent and getdate(last_sent) >= posting_date:
+		return
+
+	send_daily_summary(posting_date)
+	frappe.db.set_single_value("OEE Settings", "last_summary_date", posting_date)

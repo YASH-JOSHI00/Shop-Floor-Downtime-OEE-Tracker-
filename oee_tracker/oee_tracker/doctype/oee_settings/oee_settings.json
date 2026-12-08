@@ -15,6 +15,7 @@
   "send_daily_summary",
   "summary_roles",
   "below_target_days",
+  "last_summary_date",
   "rebuild_section",
   "rebuild_from_date",
   "column_break_3",
@@ -90,6 +91,14 @@
    "label": "Flag After Days Below Target"
   },
   {
+   "depends_on": "send_daily_summary",
+   "description": "Set by the hourly job after it sends a day's summary, so each day is mailed once",
+   "fieldname": "last_summary_date",
+   "fieldtype": "Date",
+   "label": "Last Summary Sent For",
+   "read_only": 1
+  },
+  {
    "description": "Re-run the OEE calculation for a date range, e.g. after correcting old Downtime Entries or cycle times",
    "fieldname": "rebuild_section",
    "fieldtype": "Section Break",
@@ -117,7 +126,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-05 10:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "OEE Tracker",
  "name": "OEE Settings",

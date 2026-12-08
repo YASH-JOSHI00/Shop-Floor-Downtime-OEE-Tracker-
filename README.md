@@ -10,10 +10,10 @@ It extends the standard **Downtime Entry** through custom fields, property sette
 | --- | --- |
 | DocTypes | Downtime Reason, Shift Definition (+ Shift Break), OEE Log, OEE Settings (+ OEE Alert Role) |
 | Custom fields | Downtime Entry: `downtime_reason`, `category`, `is_planned`, `status` (Open/Closed), `shift`, `job_card`, `work_order`. Workstation: `ideal_cycle_time_sec`, `current_status`. Job Card: `downtime_minutes` |
-| Operator screen | `/app/shopfloor`: a tile per machine. Tap green to log a stop, tap red to resume. Updates live and also polls every 30 s |
+| Operator screen | `/app/shopfloor`: a tile per machine. Tap green to log a stop, tap red to resume. A stop puts the running Job Card On Hold and resuming resumes it (a Job Card paused by hand stays paused). Updates live and also polls every 30 s |
 | Reports | Downtime Pareto, Downtime Register, OEE Summary, MTTR and MTBF, Shift Comparison |
 | Workspace | **OEE Tracker**: number cards, OEE trend, top reasons, OEE by workstation |
-| Scheduler | Hourly long-stop alerts. Daily at 07:00 it builds yesterday's OEE Logs and emails the summary |
+| Scheduler | Hourly: long-stop alerts, and an OEE Log for every shift that has ended (within an hour of its end, overnight shifts included). Once all of yesterday's shifts are over, it emails yesterday's summary, once per day |
 | Roles | Shopfloor Operator, Shopfloor Supervisor (reuses ERPNext's Maintenance User) |
 
 ### How OEE is computed
@@ -51,18 +51,6 @@ After installing:
 1. Set **Ideal Cycle Time** (and optionally **Default Shift**) on each Workstation.
 2. Adjust Shift Definitions and Downtime Reasons.
 3. Give operators the *Shopfloor Operator* role. Use User Permissions on Workstation to limit which machines each one sees.
-
-### Demo data
-
-To try the app on a development site, generate two weeks of history from a full manufacturing
-cycle: Items and a 4-step BOM routing (Cutting, Stitching, Overlocking, Pressing), opening stock,
-then for every shift a Work Order, material transfer, Downtime Entries linked to Job Cards, Job
-Cards completed in sequence, a Manufacture entry, and a closed Work Order. Finally it builds the OEE Logs.
-
-```bash
-bench --site <site> execute oee_tracker.demo.create_demo_data
-bench --site <site> execute oee_tracker.demo.delete_demo_data   # removes it again
-```
 
 ### Tests
 

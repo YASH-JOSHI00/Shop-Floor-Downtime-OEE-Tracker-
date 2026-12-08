@@ -60,3 +60,69 @@ def make_entry(workstation, from_time, to_time=None, reason="_Test OEE Breakdown
 			**kwargs,
 		}
 	).insert()
+
+
+def make_running_job_card(workstation, started_at):
+	"""A draft Job Card on `workstation` with a time log started at `started_at` and not ended.
+
+	Built on the site's first company that has the standard Stores / WIP / Finished Goods
+	warehouses, so it needs no ERPNext test records.
+	"""
+	company = next(
+		c.name
+		for c in frappe.get_all("Company", fields=["name", "abbr"], order_by="creation asc")
+		if all(frappe.db.exists("Warehouse", f"{w} - {c.abbr}") for w in ("Stores", "Work In Progress", "Finished Goods"))
+	)
+	abbr = frappe.get_cached_value("Company", company, "abbr")
+	for code in ("_Test OEE FG", "_Test OEE RM"):
+		if not frappe.db.exists("Item", code):
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": code,
+					"item_group": "All Item Groups",
+					"stock_uom": "Nos",
+					"is_stock_item": 1,
+					"valuation_rate": 10,
+					# Required when India Compliance is installed
+					"gst_hsn_code": frappe.db.exists("DocType", "GST HSN Code")
+					and frappe.db.get_value("GST HSN Code", {}, "name"),
+				}
+			).insert()
+	if not frappe.db.exists("Operation", "_Test OEE Operation"):
+		frappe.get_doc({"doctype": "Operation", "name": "_Test OEE Operation"}).insert(set_name="_Test OEE Operation")
+
+	bom = frappe.get_doc(
+		{
+			"doctype": "BOM",
+			"item": "_Test OEE FG",
+			"company": company,
+			"quantity": 1,
+			"with_operations": 1,
+			"rm_cost_as_per": "Valuation Rate",
+			"items": [{"item_code": "_Test OEE RM", "qty": 1, "rate": 10}],
+			"operations": [{"operation": "_Test OEE Operation", "workstation": workstation, "time_in_mins": 1}],
+		}
+	).insert()
+	bom.submit()
+	wo = frappe.get_doc(
+		{
+			"doctype": "Work Order",
+			"production_item": "_Test OEE FG",
+			"bom_no": bom.name,
+			"company": company,
+			"qty": 10,
+			"planned_start_date": started_at,
+			"source_warehouse": f"Stores - {abbr}",
+			"wip_warehouse": f"Work In Progress - {abbr}",
+			"fg_warehouse": f"Finished Goods - {abbr}",
+		}
+	)
+	wo.set_work_order_operations()
+	wo.insert()
+	wo.submit()
+
+	jc = frappe.get_doc("Job Card", {"work_order": wo.name})
+	jc.append("time_logs", {"from_time": started_at})
+	jc.save()
+	return jc

@@ -95,6 +95,16 @@ def get_custom_fields():
 				"fetch_from": "job_card.work_order",
 				"fetch_if_empty": 1,
 			},
+			{
+				"fieldname": "holds_job_card",
+				"label": "Job Card On Hold",
+				"fieldtype": "Check",
+				"insert_after": "work_order",
+				"hidden": 1,
+				"read_only": 1,
+				"no_copy": 1,
+				"description": "Set while this stop keeps its Job Card On Hold; cleared when the stop resumes it",
+			},
 		],
 		"Workstation": [
 			{

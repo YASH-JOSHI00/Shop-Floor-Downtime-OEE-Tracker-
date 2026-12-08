@@ -20,6 +20,7 @@ def validate(doc, method=None):
 	validate_times(doc)
 	validate_single_open_entry(doc)
 	set_reason_details(doc)
+	link_running_job_card(doc)
 	set_operator(doc)
 	set_shift(doc)
 	split_at_shift_boundary(doc)
@@ -35,6 +36,8 @@ def on_update(doc, method=None):
 		if workstation:
 			update_workstation_status(workstation)
 
+	hold_or_resume_job_card(doc)
+
 	for job_card in {doc.job_card, before and before.job_card}:
 		if job_card:
 			update_job_card_downtime(job_card)
@@ -46,6 +49,8 @@ def on_trash(doc, method=None):
 	if doc.workstation:
 		update_workstation_status(doc.workstation, exclude=doc.name)
 	if doc.job_card:
+		if doc.holds_job_card:
+			set_job_card_on_hold(doc.job_card, False, now_datetime())
 		update_job_card_downtime(doc.job_card, exclude=doc.name)
 	queue_oee_rebuild(doc)
 
@@ -99,6 +104,102 @@ def set_reason_details(doc):
 	doc.category = reason.category
 	doc.is_planned = reason.is_planned
 	doc.stop_reason = reason.legacy_stop_reason or "Other"
+
+
+def get_running_job_cards(workstation: str) -> list[str]:
+	"""Draft Job Cards on the workstation with a time log started and not ended, not On Hold."""
+	jc = frappe.qb.DocType("Job Card")
+	log = frappe.qb.DocType("Job Card Time Log")
+	return (
+		frappe.qb.from_(jc)
+		.join(log)
+		.on((log.parent == jc.name) & (log.parenttype == "Job Card") & (log.parentfield == "time_logs"))
+		.select(jc.name)
+		.distinct()
+		.where(
+			(jc.workstation == workstation)
+			& (jc.docstatus == 0)
+			& (jc.is_paused == 0)
+			& log.from_time.isnotnull()
+			& log.to_time.isnull()
+		)
+		.run(pluck=True)
+	)
+
+
+def link_running_job_card(doc):
+	"""A stop logged from the Downtime Entry form without a Job Card belongs to the Job Card that
+	was running on the machine, if exactly one was."""
+	if doc.job_card or doc.status != "Open" or not doc.workstation or not doc.is_new():
+		return
+	running = get_running_job_cards(doc.workstation)
+	if len(running) == 1:
+		doc.job_card = running[0]
+		doc.work_order = doc.work_order or frappe.db.get_value("Job Card", running[0], "work_order")
+
+
+def hold_or_resume_job_card(doc):
+	"""A stop puts its running Job Card On Hold; resuming the machine resumes the Job Card.
+
+	Only a Job Card this stop put On Hold is resumed, so one the operator paused by hand stays
+	paused. The pause and resume work like the Job Card's own Pause / Resume buttons: the open
+	time log is closed at the stop's From Time and a new one starts at its To Time.
+	"""
+	if not doc.job_card:
+		return
+	if doc.status == "Open" and not doc.holds_job_card:
+		if set_job_card_on_hold(doc.job_card, True, doc.from_time):
+			doc.db_set("holds_job_card", 1, update_modified=False)
+	elif doc.status == "Closed" and doc.holds_job_card:
+		set_job_card_on_hold(doc.job_card, False, doc.to_time)
+		doc.db_set("holds_job_card", 0, update_modified=False)
+
+
+def set_job_card_on_hold(job_card: str, hold: bool, at) -> bool:
+	"""Pause (hold=True) or resume a draft Job Card at `at`. Returns True if it changed.
+
+	Never blocks the stop itself: if ERPNext refuses the change, the Job Card is left as it was
+	and the user is told.
+	"""
+	jc = frappe.get_doc("Job Card", job_card)
+	if jc.docstatus != 0 or bool(jc.is_paused) == hold:
+		return False
+	open_logs = [row for row in jc.time_logs if row.from_time and not row.to_time]
+	if hold and not open_logs:
+		return False  # not running: nothing to pause
+
+	at = get_datetime(at or now_datetime())
+	if hold:
+		# A stop logged after the fact can start before the current time log did
+		at = max([at, *(get_datetime(row.from_time) for row in open_logs)])
+	else:
+		ended = [get_datetime(row.to_time) for row in jc.time_logs if row.to_time]
+		at = max([at, *ended])
+
+	savepoint = "oee_job_card_hold"
+	frappe.db.savepoint(savepoint)
+	messages = len(frappe.message_log)
+	try:
+		# Operators may only "select" Job Cards: the stop they are allowed to log does this for them
+		jc.flags.ignore_permissions = True
+		jc.db_set("is_paused", int(hold))
+		if hold:
+			jc.add_time_logs(to_time=at, completed_qty=0.0, employees=jc.employee)
+		else:
+			jc.add_time_logs(from_time=at, completed_qty=0.0, employees=jc.employee)
+	except Exception:
+		frappe.db.rollback(save_point=savepoint)
+		del frappe.message_log[messages:]
+		frappe.log_error(f"OEE Tracker: could not {'pause' if hold else 'resume'} Job Card {job_card}")
+		frappe.msgprint(
+			_("Could not {0} Job Card {1}; please do it from the Job Card.").format(
+				_("pause") if hold else _("resume"), frappe.get_desk_link("Job Card", job_card)
+			),
+			alert=True,
+			indicator="orange",
+		)
+		return False
+	return True
 
 
 def set_shift(doc):

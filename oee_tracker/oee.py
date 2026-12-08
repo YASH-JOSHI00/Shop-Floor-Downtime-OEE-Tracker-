@@ -9,7 +9,7 @@ OEE = Availability x Performance x Quality, per workstation, per shift, per day.
 	quality                 = good qty / total qty
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 import frappe
 from frappe import _
@@ -223,6 +223,8 @@ def build_for_date(posting_date, workstations: list[str] | None = None) -> int:
 				continue
 
 			log = frappe.get_doc("OEE Log", existing) if existing else frappe.new_doc("OEE Log")
+			if existing and not differs(log, result):
+				continue  # the hourly job re-runs finished shifts: don't re-save unchanged logs
 			log.update(result)
 			log.flags.ignore_permissions = True
 			log.save()
@@ -245,14 +247,47 @@ def build_for_dates(dates: list, workstations: list[str] | None = None):
 		build_for_date(day, workstations)
 
 
-def build_previous_day():
-	"""Daily scheduler job: yesterday's OEE Logs, then the summary email."""
-	yesterday = add_days(today(), -1)
-	build_for_date(yesterday)
+def differs(doc, values: dict) -> bool:
+	"""True if any of `values` is different from what `doc` holds."""
+	for key, value in values.items():
+		current = doc.get(key)
+		if isinstance(value, datetime):
+			same = current is not None and get_datetime(current) == value
+		elif isinstance(value, date):
+			same = current is not None and getdate(current) == value
+		elif isinstance(value, int | float):
+			same = flt(current) == flt(value)
+		else:
+			same = (current or "") == (value or "")
+		if not same:
+			return True
+	return False
 
-	from oee_tracker.alerts import send_daily_summary
 
-	send_daily_summary(yesterday)
+def all_shifts_ended(posting_date, now: datetime | None = None) -> bool:
+	"""True once every workstation's every shift of `posting_date` is over (overnight shifts included)."""
+	now = now or now_datetime()
+	return all(
+		window.end <= now
+		for workstation in get_workstations()
+		for window in get_shift_windows_for_date(workstation, posting_date)
+	)
+
+
+def build_finished_shifts():
+	"""Hourly scheduler job.
+
+	Builds or refreshes the OEE Logs of every shift of yesterday and today that has ended, so each
+	log appears within an hour of its shift ending whatever the shift timings are. Once all of
+	yesterday's shifts are over, yesterday's summary email goes out (once).
+	"""
+	yesterday = getdate(add_days(today(), -1))
+	build_for_dates([yesterday, today()])
+
+	if all_shifts_ended(yesterday):
+		from oee_tracker.alerts import send_daily_summary_once
+
+		send_daily_summary_once(yesterday)
 
 
 def get_live_oee(posting_date=None, workstations: list[str] | None = None) -> list[frappe._dict]:

@@ -8,3 +8,4 @@ oee_tracker.patches.fix_module_def_case
 oee_tracker.patches.backfill_downtime_reason
 oee_tracker.patches.rename_shop_floor_workspace
 oee_tracker.patches.remove_workstation_default_shift
+oee_tracker.patches.set_last_summary_date
