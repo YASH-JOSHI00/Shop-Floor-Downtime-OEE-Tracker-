@@ -6,8 +6,8 @@ Operators tap a tile when a machine stops and tap again when it runs. The app re
 downtime, puts the running Job Card On Hold, works out OEE per machine and shift, sends alerts
 and a daily summary, and fills a set of reports and a dashboard.
 
-It extends the standard ERPNext **Downtime Entry**, **Workstation** and **Job Card** through custom
-fields, property setters and `doc_events`. No ERPNext core files are edited.
+It works on top of the standard ERPNext **Downtime Entry**, **Workstation** and **Job Card**.
+No ERPNext core files are changed.
 
 ---
 
@@ -62,15 +62,14 @@ operation, workstation, plant floor, Job Card, Work Order, item and `completed /
 | To Submit | | Full quantity done, all logs closed, not submitted | Hint |
 
 - Filters: Status, Workstation (remembered in the browser) and Job Card.
-- Live updates through the realtime event `oee_workstation_status` (sent on every Downtime
-  Entry and Job Card change) plus a 30-second refresh.
+- Updates live whenever a stop or Job Card changes, and also refreshes every 30 seconds.
 - Submitted and cancelled Job Cards drop off the screen.
 - Operators only see machines allowed by their **User Permissions** on Workstation.
 - Any operator of a machine may resume it, even if a colleague on the previous shift logged the stop.
 
 #### 2. Downtime Entry (standard ERPNext DocType, extended)
 
-On every save (`overrides/downtime_entry.py`):
+On every save:
 
 1. **Status** is set: `Open` while To Time is empty, `Closed` once it is set.
 2. **One open stop per workstation**: a second one is refused.
@@ -113,7 +112,7 @@ site has no shift.
 
 #### 4. OEE calculation
 
-Per workstation, per shift instance (`oee.py → compute_oee`):
+Per workstation, per shift, per day:
 
 ```
 planned production time = shift minutes − breaks − planned downtime
@@ -156,8 +155,8 @@ No log is created only when the **whole shift is a planned stop** (planned time 
 
 | Job | What it does |
 | --- | --- |
-| `alerts.check_long_stops` | For every open stop longer than *Alert Threshold* (default 30 min): email + system notification to the reason's *Notify Role* and the *Alert Roles* in settings. Sent once per stop |
-| `oee.build_finished_shifts` | Builds or refreshes the OEE Logs of every shift of yesterday and today that has ended, so each log appears within an hour of its shift ending (overnight shifts included). Unchanged logs are not re-saved. Once all of yesterday's shifts are over, sends yesterday's **daily summary** (once per day, tracked in *Last Summary Date*) |
+| Long-stop alerts | For every open stop longer than *Alert Threshold* (default 30 min): email + system notification to the reason's *Notify Role* and the *Alert Roles* in settings. Sent once per stop |
+| OEE Logs and daily summary | Builds or refreshes the OEE Logs of every shift of yesterday and today that has ended, so each log appears within an hour of its shift ending (overnight shifts included). Unchanged logs are not re-saved. Once all of yesterday's shifts are over, sends yesterday's **daily summary** (once per day, tracked in *Last Summary Date*) |
 
 The **daily summary** email lists plant OEE, every machine and shift with A/P/Q/OEE and downtime,
 machines below the OEE target for *N* days in a row, and machines with no stops logged in the
@@ -235,25 +234,6 @@ Categories: Breakdown, Material, Setup, Power, Manpower, Quality, Other.
 
 ---
 
-### Changes to standard DocTypes
-
-**Custom fields**
-
-| DocType | Fields |
-| --- | --- |
-| Downtime Entry | `downtime_reason` (required), `category`, `is_planned`, `status` (Open/Closed), `shift`, `alert_sent` (hidden), `job_card`, `work_order`, `holds_job_card` (hidden) |
-| Workstation | `ideal_cycle_time_sec`, `current_status` (Running/Stopped/Idle) |
-| Job Card | `downtime_minutes` |
-
-**Property setters** on Downtime Entry: `stop_reason` hidden and not required, `to_time` not
-required (an open stop has no To Time), `operator` not required (operators may not be linked to
-an Employee).
-
-**doc_events**: Downtime Entry `validate`, `on_update`, `on_trash`. Job Card `on_update`,
-`on_submit`, `on_cancel`, `on_trash` (refresh open Shop Floor screens).
-
----
-
 ### Roles and permissions
 
 | Role | Access |
@@ -263,8 +243,7 @@ an Employee).
 | **Maintenance User** (ERPNext) | Read Downtime Entries; may only add remarks to Breakdown entries |
 | Manufacturing User / Manager, System Manager | As in ERPNext, plus OEE Log, OEE Settings and masters |
 
-Permissions on standard DocTypes are added as Custom DocPerm rows on install and on every
-migrate. Access an admin granted on top is never taken away.
+Access an admin has granted on top of these is never taken away.
 
 ---
 
@@ -302,10 +281,10 @@ bench restart        # production
 bench start          # development
 ```
 
-Install (and every `bench migrate`) creates the roles, custom fields, property setters,
-permissions and workspace widgets. A fresh install also creates the default reasons, a
-"General Shift" if the site has none, default settings, and maps old `stop_reason` values to
-Downtime Reasons.
+Installing sets everything up for you: the roles and permissions, the extra fields on Downtime
+Entry, Workstation and Job Card, the workspace cards and charts, the default Downtime Reasons, a
+"General Shift" if the site has none, and default settings. Existing Downtime Entries are mapped
+to the new Downtime Reasons.
 
 Open **OEE Tracker** from the desk Apps screen (`/desk/oee-tracker`). Operators use
 `/desk/shopfloor`.
@@ -336,57 +315,9 @@ bench restart
 bench --site <site> uninstall-app oee_tracker
 ```
 
-`before_uninstall` removes the custom fields, property setters, the app's Custom DocPerm rows,
-number cards and dashboard charts.
+Uninstalling removes the app's extra fields, permissions, number cards and dashboard charts.
 
 ---
-
-### Project layout
-
-```
-oee_tracker/
-├── hooks.py                    app config, doc_events, scheduler
-├── install.py                  install / migrate / uninstall: fields, permissions, widgets, defaults
-├── setup/custom_fields.py      custom fields and property setters
-├── overrides/
-│   ├── downtime_entry.py       Downtime Entry logic (status, split, Job Card hold, rebuild)
-│   └── job_card.py             realtime refresh of the Shop Floor page
-├── shift.py                    shift windows, overlaps, boundaries
-├── oee.py                      OEE calculation and OEE Log building
-├── alerts.py                   long-stop alerts and daily summary
-├── api.py                      Shop Floor page API and number cards
-├── report_utils.py             shared report queries and weighted OEE
-├── oee_tracker/
-│   ├── doctype/                Downtime Reason, Shift Definition, Shift Break, OEE Log,
-│   │                           OEE Settings, OEE Alert Role
-│   ├── page/shopfloor/         operator screen
-│   ├── report/                 the five reports
-│   ├── workspace/, sidebar/    OEE Tracker workspace and sidebar
-├── public/js/                  Downtime Entry form/list and Workstation form scripts
-├── templates/emails/           daily summary email
-├── patches/                    data migrations
-├── translations/hi.csv         Hindi
-└── tests/                      unit tests
-```
-
----
-
-### Tests
-
-```bash
-bench --site <test-site> run-tests --app oee_tracker
-```
-
-Covers Downtime Entry logic, OEE calculation, shifts, reports and the scheduler.
-
-### Contributing
-
-This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
-
-```bash
-cd apps/oee_tracker
-pre-commit install
-```
 
 ### License
 
